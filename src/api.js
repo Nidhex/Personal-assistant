@@ -199,7 +199,34 @@ export async function handleApprovalActionApi(approvalId, action) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ action })
   })
-  if (!res.ok) throw new Error('Failed to process approval action')
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}))
+    const detail = errorData.detail
+    const detailMsg = (typeof detail === 'object' && detail?.message) || (typeof detail === 'string' ? detail : null) || 'Failed to process approval action'
+    const err = new Error(detailMsg)
+    err.status = res.status
+    err.code = (typeof detail === 'object' && detail?.code) ? detail.code : null
+    err.reauth_required = Boolean(typeof detail === 'object' && detail?.reauth_required)
+    throw err
+  }
+  return await res.json()
+}
+
+export async function reconcileApprovalDraftApi(approvalId) {
+  const res = await apiFetch(`/api/user/approvals/${approvalId}/reconcile`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' }
+  })
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}))
+    const detail = errorData.detail
+    const detailMsg = (typeof detail === 'object' && detail?.message) || (typeof detail === 'string' ? detail : null) || 'Failed to check draft status'
+    const err = new Error(detailMsg)
+    err.status = res.status
+    err.code = (typeof detail === 'object' && detail?.code) ? detail.code : null
+    err.reauth_required = Boolean(typeof detail === 'object' && detail?.reauth_required)
+    throw err
+  }
   return await res.json()
 }
 

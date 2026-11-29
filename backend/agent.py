@@ -891,20 +891,12 @@ A **calendar conflict** occurs when a newly requested event overlaps in time wit
             }
         })
 
-    # Intent 12: Draft reply (Approval required)
+    # Intent 12: Draft reply (Refusal: Cannot formulate drafts without AI model)
     if any(k in lower_prompt for k in ["draft reply", "propose email", "compose reply"]):
-        return json.dumps({
-            "response": "Formulating email draft for your review in Approvals inbox.",
-            "action": {
-                "tool": "propose_draft",
-                "parameters": {
-                    "target": "collaborator@organization.org",
-                    "subject": "Re: Project Coordination Update",
-                    "reason": "Draft reply generated in response to user conversation.",
-                    "draft_content": f"Hello,\n\nRegarding our recent discussion, here is the requested update.\n\nBest regards,\n{context['user'].get('name', 'User')}"
-                }
-            }
-        })
+        return (
+            "AI Draft Reply Unavailable: No AI API key is configured (GEMINI_API_KEY or OPENAI_API_KEY required). "
+            "Cannot formulate context-aware email drafts or stage outbound approvals without an active AI model."
+        )
 
     # Default conversational greeting
     ws_name = context['workspace']['name'] if context.get('workspace') else 'Main Chat'
@@ -1017,6 +1009,41 @@ async def execute_policy_gate_and_tools(
 
     # Rule 3: Human Approval Requirement for Outbound Actions
     if tool_name == "propose_draft":
+        target = (params.get("target") or "").strip()
+        subject = (params.get("subject") or "").strip()
+        reason = (params.get("reason") or "Outbound communication requires human approval before dispatch.").strip()
+        draft_content = (params.get("draft_content") or "").strip()
+
+        import re
+        email_pattern = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+        placeholder_emails = {
+            "recipient@domain.com", "collaborator@organization.org", "sender@domain.com",
+            "user@example.com", "test@example.com", "placeholder@domain.com"
+        }
+
+        is_valid_email = bool(re.match(email_pattern, target)) and target.lower() not in placeholder_emails
+        is_valid_content = bool(draft_content) and draft_content.lower() != "draft content"
+        is_valid_subject = bool(subject)
+
+        if not is_valid_email or not is_valid_content or not is_valid_subject:
+            cursor.execute("""
+                INSERT INTO user_activity (id, user_id, trigger, status, latency, result, created_at)
+                VALUES (?, ?, ?, 'Refused', '0ms', ?, ?)
+            """, (
+                f"act_{uuid.uuid4().hex}",
+                user_id,
+                "Tool: propose_draft",
+                f"Refused: Missing or invalid recipient/content (target='{target}', valid_email={is_valid_email}, valid_content={is_valid_content})",
+                datetime.now(timezone.utc).isoformat()
+            ))
+            conn.commit()
+            conn.close()
+
+            result["tool_executed"] = "propose_draft"
+            result["policy_decision"] = "Refused: Missing or invalid recipient email address or draft content"
+            result["text"] = "Draft proposal refused: Outbound draft requires a valid recipient email address, subject, and non-empty content. Fabricated or placeholder recipients are rejected."
+            return result
+
         approval_id = f"appr_{uuid.uuid4().hex}"
         cursor.execute("""
             INSERT INTO user_approvals (id, user_id, type, target, subject, reason, risk_level, draft_content, status, created_at)
@@ -1024,10 +1051,10 @@ async def execute_policy_gate_and_tools(
         """, (
             approval_id,
             user_id,
-            params.get("target", "recipient@domain.com"),
-            params.get("subject", "Assistant Formulated Reply"),
-            params.get("reason", "Outbound communication requires human approval before dispatch."),
-            params.get("draft_content", "Draft content"),
+            target,
+            subject or "Assistant Formulated Reply",
+            reason,
+            draft_content,
             datetime.now(timezone.utc).isoformat()
         ))
         conn.commit()

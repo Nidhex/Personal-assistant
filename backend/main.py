@@ -851,8 +851,10 @@ async def get_user_data(user: dict = Depends(get_current_user)):
     workspaces = [dict(row) for row in cursor.fetchall()]
 
     await cursor.execute("""
-        SELECT id, type, target, subject, reason, risk_level, draft_content, status, created_at
-        FROM user_approvals WHERE user_id = ? AND status = 'pending' ORDER BY created_at DESC
+        SELECT id, type, target, subject, reason, risk_level, draft_content, status, gmail_draft_id, created_at
+        FROM user_approvals
+        WHERE user_id = ? AND (status = 'pending' OR (status = 'approved' AND gmail_draft_id = 'creating'))
+        ORDER BY created_at DESC
     """, (user["id"],))
     approvals = [dict(row) for row in cursor.fetchall()]
 
@@ -1112,7 +1114,7 @@ def create_workspace(req: CreateWorkspaceRequest, user: dict = Depends(get_curre
     return {"success": True, "id": ws_id, "name": req.name}
 
 class ApprovalActionRequest(BaseModel):
-    action: str  # 'approve' or 'reject'
+    action: str  # 'approve', 'reject', or 'reconcile'
 
 @app.post("/api/user/approvals/{approval_id}/action")
 async def handle_approval_action(approval_id: str, req: ApprovalActionRequest, user: dict = Depends(get_current_user)):
@@ -1138,6 +1140,11 @@ async def handle_approval_action(approval_id: str, req: ApprovalActionRequest, u
         payload = {}
 
     approval_type = row["type"]
+
+    # Reconcile action routed to dedicated handler
+    if req.action == "reconcile":
+        conn.close()
+        return await reconcile_approval_endpoint(approval_id, user)
 
     # Reject flow
     if req.action == "reject":
@@ -1165,7 +1172,7 @@ async def handle_approval_action(approval_id: str, req: ApprovalActionRequest, u
 
     if req.action != "approve":
         conn.close()
-        raise HTTPException(status_code=400, detail=f"Invalid approval action: '{req.action}'. Expected 'approve' or 'reject'.")
+        raise HTTPException(status_code=400, detail=f"Invalid approval action: '{req.action}'. Expected 'approve', 'reject', or 'reconcile'.")
 
     # Atomic state transition from 'pending' to 'approved'
     cursor.execute(
@@ -1213,7 +1220,15 @@ async def handle_approval_action(approval_id: str, req: ApprovalActionRequest, u
 
         # 1.5 Email Draft -> Create Gmail draft (idempotent, never sends)
         if approval_type == "Email Draft":
-            from .google_service import create_gmail_draft
+            from .google_service import (
+                create_gmail_draft,
+                GoogleAuthRequiredError,
+                GmailScopeMissingError,
+                GmailPermissionDeniedError,
+                GmailApiRejectionError,
+                GmailNetworkError,
+                UncertainDraftOutcomeError,
+            )
             draft_id = row["gmail_draft_id"]
             if not draft_id:
                 cursor.execute(
@@ -1229,11 +1244,80 @@ async def handle_approval_action(approval_id: str, req: ApprovalActionRequest, u
                         row["draft_content"] or "",
                         approval_id=approval_id,
                     )
-                except Exception as e:
+                except GmailScopeMissingError as e:
+                    # Confirmed API rejection: missing OAuth scope (no draft created)
+                    cursor.execute(
+                        "UPDATE user_approvals SET gmail_draft_id = NULL, status = 'pending' WHERE id = ? AND user_id = ?",
+                        (approval_id, user["id"])
+                    )
+                    conn.commit()
                     conn.close()
                     raise HTTPException(
-                        status_code=502,
-                        detail=f"Gmail draft outcome uncertain ({e}). A draft may already exist in your Gmail; please check before retrying.",
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail={
+                            "message": "Gmail compose permission is missing. Please reconnect Google to grant draft permissions.",
+                            "code": "MISSING_COMPOSE_SCOPE",
+                            "reauth_required": True
+                        }
+                    )
+                except GoogleAuthRequiredError as e:
+                    # Confirmed failure before draft dispatch or confirmed 401 (no draft created)
+                    cursor.execute(
+                        "UPDATE user_approvals SET gmail_draft_id = NULL, status = 'pending' WHERE id = ? AND user_id = ?",
+                        (approval_id, user["id"])
+                    )
+                    conn.commit()
+                    conn.close()
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail={
+                            "message": str(e) or "Google account not connected or session expired. Please sign in again with Google.",
+                            "code": "GOOGLE_AUTH_REQUIRED",
+                            "reauth_required": True
+                        }
+                    )
+                except GmailPermissionDeniedError as e:
+                    # Confirmed API rejection: permissions/policy restriction (no draft created)
+                    cursor.execute(
+                        "UPDATE user_approvals SET gmail_draft_id = NULL, status = 'pending' WHERE id = ? AND user_id = ?",
+                        (approval_id, user["id"])
+                    )
+                    conn.commit()
+                    conn.close()
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail={
+                            "message": str(e) or "Gmail draft creation permission denied (403).",
+                            "code": "GMAIL_PERMISSION_DENIED",
+                            "reauth_required": False
+                        }
+                    )
+                except GmailApiRejectionError as e:
+                    # Confirmed API rejection: client error before draft created (no draft created)
+                    cursor.execute(
+                        "UPDATE user_approvals SET gmail_draft_id = NULL, status = 'pending' WHERE id = ? AND user_id = ?",
+                        (approval_id, user["id"])
+                    )
+                    conn.commit()
+                    conn.close()
+                    raise HTTPException(
+                        status_code=status.HTTP_502_BAD_GATEWAY,
+                        detail=f"Gmail draft creation rejected by API ({e}). No draft was created."
+                    )
+                except (UncertainDraftOutcomeError, GmailNetworkError) as e:
+                    # Truly uncertain outcome: draft may exist in Gmail, preserve 'creating' to prevent blind duplicates
+                    conn.close()
+                    raise HTTPException(
+                        status_code=status.HTTP_502_BAD_GATEWAY,
+                        detail=f"Gmail draft outcome uncertain ({e}). A draft may already exist in your Gmail; please check before retrying."
+                    )
+                except Exception as e:
+                    # Unexpected exception: outcome cannot be reliably established; do NOT blindly reset to pending.
+                    # Preserve 'creating' and status 'approved' so reconciliation protects against duplicate drafts.
+                    conn.close()
+                    raise HTTPException(
+                        status_code=status.HTTP_502_BAD_GATEWAY,
+                        detail=f"Gmail draft outcome uncertain ({e}). A draft may already exist in your Gmail; please check before retrying."
                     )
                 cursor.execute(
                     "UPDATE user_approvals SET gmail_draft_id = ? WHERE id = ? AND user_id = ?",
@@ -1368,14 +1452,66 @@ async def handle_approval_action(approval_id: str, req: ApprovalActionRequest, u
 
     # Already processed / concurrent duplicate / idempotent retry:
     if req.action == "approve" and approval_type == "Email Draft" and row["gmail_draft_id"] == "creating":
-        from .google_service import reconcile_gmail_draft
-        reconciled_id = await reconcile_gmail_draft(
-            user["id"],
-            approval_id,
-            expected_to=row["target"] or "",
-            expected_subject=row["subject"] or "",
-            expected_body=row["draft_content"] or "",
+        from .google_service import (
+            reconcile_gmail_draft,
+            ReconciliationIndeterminateError,
+            GoogleAuthRequiredError,
+            GmailScopeMissingError,
+            GmailPermissionDeniedError,
         )
+        try:
+            reconciled_id = await reconcile_gmail_draft(
+                user["id"],
+                approval_id,
+                expected_to=row["target"] or "",
+                expected_subject=row["subject"] or "",
+                expected_body=row["draft_content"] or "",
+            )
+        except ReconciliationIndeterminateError as e:
+            # Reconciliation failed / indeterminate outcome (network error, API 5xx, or incomplete pagination)
+            # The approval must remain protected in its uncertain state ('creating') to prevent duplicate drafts
+            conn.close()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Gmail draft outcome is still uncertain ({e}); please check your Gmail drafts before retrying."
+            )
+        except GoogleAuthRequiredError as e:
+            conn.close()
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={
+                    "message": str(e) or "Google account not connected or session expired. Please sign in again with Google.",
+                    "code": "GOOGLE_AUTH_REQUIRED",
+                    "reauth_required": True
+                }
+            )
+        except GmailScopeMissingError as e:
+            conn.close()
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "message": "Gmail compose permission is missing. Please reconnect Google to grant draft permissions.",
+                    "code": "MISSING_COMPOSE_SCOPE",
+                    "reauth_required": True
+                }
+            )
+        except GmailPermissionDeniedError as e:
+            conn.close()
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "message": str(e) or "Gmail draft reconciliation permission denied (403).",
+                    "code": "GMAIL_PERMISSION_DENIED",
+                    "reauth_required": False
+                }
+            )
+        except Exception as e:
+            conn.close()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Gmail draft outcome is still uncertain ({e}); please check your Gmail drafts before retrying."
+            )
+
         if reconciled_id:
             cursor.execute(
                 "UPDATE user_approvals SET gmail_draft_id = ? WHERE id = ? AND user_id = ?",
@@ -1394,10 +1530,13 @@ async def handle_approval_action(approval_id: str, req: ApprovalActionRequest, u
             conn.commit()
             conn.close()
             return {"success": True, "status": "approved", "gmail_draft_id": reconciled_id}
+
+        # Confirmed absence: search was exhaustive and completed without finding a matching draft.
+        # Do NOT blindly issue another Gmail drafts.create request!
         conn.close()
         raise HTTPException(
-            status_code=409,
-            detail="Gmail draft outcome is still uncertain; please check your Gmail drafts before retrying."
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Gmail draft reconciliation confirmed no matching draft exists. No draft was created."
         )
 
     # Do NOT execute action again; return existing status
@@ -1408,6 +1547,157 @@ async def handle_approval_action(approval_id: str, req: ApprovalActionRequest, u
     if current and current["gmail_draft_id"] and current["gmail_draft_id"] != "creating":
         resp_data["gmail_draft_id"] = current["gmail_draft_id"]
     return resp_data
+
+@app.post("/api/user/approvals/{approval_id}/reconcile")
+async def reconcile_approval_endpoint(approval_id: str, user: dict = Depends(get_current_user)):
+    """
+    User-triggered safe reconciliation for approvals in the 'Draft Verification Required' state.
+    Strictly read-only search: adopts matching draft ID if found; never calls create_gmail_draft();
+    never resets state to pending or NULL on confirmed absence.
+    """
+    conn = get_db()
+    cursor = conn.cursor()
+
+    # Verify approval exists and belongs to the authenticated user (strict user isolation & anti-probing 404)
+    cursor.execute(
+        "SELECT id, user_id, type, target, subject, reason, risk_level, draft_content, status, gmail_draft_id, created_at FROM user_approvals WHERE id = ? AND user_id = ?",
+        (approval_id, user["id"])
+    )
+    row = cursor.fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Approval item not found.")
+
+    if row["type"] != "Email Draft":
+        conn.close()
+        raise HTTPException(status_code=400, detail="Reconciliation is only applicable to Email Draft approvals.")
+
+    # Verify the approval is actually in the uncertain state before reconciliation.
+    # Do not allow reconciliation to be used for pending, rejected, or already resolved approvals.
+    if row["status"] != "approved" or row["gmail_draft_id"] != "creating":
+        curr_status = row["status"]
+        curr_gid = row["gmail_draft_id"]
+        conn.close()
+        if curr_status == "pending":
+            raise HTTPException(status_code=400, detail="Approval is pending. Please approve the item first.")
+        if curr_status == "rejected":
+            raise HTTPException(status_code=400, detail="Approval has been rejected. Reconciliation is not permitted.")
+        if curr_gid and curr_gid != "creating":
+            return {
+                "success": True,
+                "outcome": "match_found",
+                "status": "approved",
+                "gmail_draft_id": curr_gid,
+                "message": f"Draft already successfully reconciled ({curr_gid})."
+            }
+        raise HTTPException(status_code=400, detail="Approval is not in an uncertain draft state.")
+
+    from .google_service import (
+        reconcile_gmail_draft,
+        ReconciliationIndeterminateError,
+        GoogleAuthRequiredError,
+        GmailScopeMissingError,
+        GmailPermissionDeniedError,
+    )
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    try:
+        reconciled_id = await reconcile_gmail_draft(
+            user["id"],
+            approval_id,
+            expected_to=row["target"] or "",
+            expected_subject=row["subject"] or "",
+            expected_body=row["draft_content"] or "",
+        )
+    except GoogleAuthRequiredError as e:
+        conn.close()
+        return {
+            "success": False,
+            "outcome": "reconciliation_indeterminate",
+            "status": "approved",
+            "gmail_draft_id": "creating",
+            "code": "GOOGLE_AUTH_REQUIRED",
+            "reauth_required": True,
+            "message": str(e) or "Google account disconnected or session expired. Please sign in again with Google."
+        }
+    except GmailScopeMissingError as e:
+        conn.close()
+        return {
+            "success": False,
+            "outcome": "reconciliation_indeterminate",
+            "status": "approved",
+            "gmail_draft_id": "creating",
+            "code": "MISSING_COMPOSE_SCOPE",
+            "reauth_required": True,
+            "message": "Gmail compose permission is missing. Please reconnect Google to grant draft permissions."
+        }
+    except GmailPermissionDeniedError as e:
+        conn.close()
+        return {
+            "success": False,
+            "outcome": "reconciliation_indeterminate",
+            "status": "approved",
+            "gmail_draft_id": "creating",
+            "code": "GMAIL_PERMISSION_DENIED",
+            "reauth_required": False,
+            "message": str(e) or "Gmail draft reconciliation permission denied (403)."
+        }
+    except ReconciliationIndeterminateError as e:
+        conn.close()
+        return {
+            "success": False,
+            "outcome": "reconciliation_indeterminate",
+            "status": "approved",
+            "gmail_draft_id": "creating",
+            "message": f"Reconciliation could not be completed ({type(e).__name__}). Uncertain draft state preserved."
+        }
+    except Exception as e:
+        conn.close()
+        return {
+            "success": False,
+            "outcome": "reconciliation_indeterminate",
+            "status": "approved",
+            "gmail_draft_id": "creating",
+            "message": f"Reconciliation encountered an unexpected error ({type(e).__name__}). Uncertain draft state preserved."
+        }
+
+    if reconciled_id:
+        # Atomic compare-and-set: only update if still 'creating' so concurrent reconciliation cannot overwrite an already-set ID
+        cursor.execute(
+            "UPDATE user_approvals SET gmail_draft_id = ? WHERE id = ? AND user_id = ? AND gmail_draft_id = 'creating'",
+            (reconciled_id, approval_id, user["id"])
+        )
+        if cursor.rowcount == 1:
+            cursor.execute("""
+                INSERT INTO user_activity (id, user_id, trigger, status, latency, result, created_at)
+                VALUES (?, ?, ?, 'Completed', '0ms', ?, ?)
+            """, (
+                f"act_{uuid.uuid4().hex}",
+                user["id"],
+                f"Approval: {approval_id}",
+                f"Approval completed: Gmail draft reconciled ({reconciled_id})",
+                now_iso
+            ))
+            conn.commit()
+        conn.close()
+        return {
+            "success": True,
+            "outcome": "match_found",
+            "status": "approved",
+            "gmail_draft_id": reconciled_id,
+            "message": f"Matching Gmail draft found ({reconciled_id}) and adopted successfully."
+        }
+
+    # Confirmed absence: search was exhaustive and completed without finding a matching draft.
+    # Preserve uncertain state ('approved' + 'creating'). NEVER reset to NULL. NEVER create draft.
+    conn.close()
+    return {
+        "success": True,
+        "outcome": "confirmed_absence",
+        "status": "approved",
+        "gmail_draft_id": "creating",
+        "message": "No matching draft was found in your Gmail mailbox. Because the original request outcome remains uncertain, no new draft was automatically created. You may check again later."
+    }
 
 # -------------------------------------------------------------
 # CHAT & CONVERSATION ENDPOINTS (USER & WORKSPACE ISOLATED)

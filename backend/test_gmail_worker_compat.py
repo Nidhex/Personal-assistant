@@ -14,7 +14,12 @@ from unittest.mock import patch, AsyncMock, MagicMock
 from email import policy
 
 from backend.http_client import WorkerHttpResponse
-from backend.google_service import create_gmail_draft, reconcile_gmail_draft
+from backend.google_service import (
+    create_gmail_draft,
+    reconcile_gmail_draft,
+    ReconciliationIndeterminateError,
+    ReconciliationNetworkError,
+)
 import backend.google_service as gs
 
 
@@ -144,7 +149,7 @@ class TestGmailWorkerCompatibility(unittest.TestCase):
         status_cases = [
             (400, "Gmail draft creation failed (400)."),
             (401, "Gmail draft creation failed (401)."),
-            (403, "Gmail compose permission missing. Please re-authorize Google OAuth to grant gmail.compose."),
+            (403, "Gmail draft creation permission denied (403)."),
             (500, "Gmail draft creation failed (500)."),
         ]
 
@@ -170,6 +175,29 @@ class TestGmailWorkerCompatibility(unittest.TestCase):
 
                 self.assertEqual(str(ctx.exception), expected_message)
                 self.assertNotIn("sensitive internals", str(ctx.exception))
+
+    def test_04b_create_gmail_draft_genuine_scope_missing_403(self):
+        """Verifies genuine missing OAuth compose scope 403 response raises GmailScopeMissingError."""
+        mock_response = WorkerHttpResponse(
+            status_code=403,
+            text='{"error": {"code": 403, "message": "Request had insufficient authentication scopes.", "details": [{"reason": "ACCESS_TOKEN_SCOPE_INSUFFICIENT"}]}}',
+            json_data={"error": {"code": 403, "message": "Request had insufficient authentication scopes.", "details": [{"reason": "ACCESS_TOKEN_SCOPE_INSUFFICIENT"}]}}
+        )
+        mock_http_post = AsyncMock(return_value=mock_response)
+
+        with patch("backend.google_service.get_valid_access_token", new=AsyncMock(return_value=self.mock_token)), \
+             patch.object(gs, "HAS_WORKER_FETCH", True), \
+             patch("backend.google_service.http_post", new=mock_http_post):
+
+            with self.assertRaises(gs.GmailScopeMissingError) as ctx:
+                asyncio.run(create_gmail_draft(
+                    user_id=self.mock_user_id,
+                    to="user@example.com",
+                    subject="Status 403 Scope Test",
+                    body="Testing scope missing."
+                ))
+
+            self.assertEqual(str(ctx.exception), "Gmail compose permission missing. Please re-authorize Google OAuth to grant gmail.compose.")
 
     # --------------------------------------------------------------------------
     # 5. Missing or invalid access token
@@ -316,25 +344,26 @@ class TestGmailWorkerCompatibility(unittest.TestCase):
             self.assertIsNone(reconciled)
 
     # --------------------------------------------------------------------------
-    # 9. Reconcile Gmail draft returns None safely on network error
+    # 9. Reconcile Gmail draft raises ReconciliationNetworkError safely on network error
     # --------------------------------------------------------------------------
     def test_09_reconcile_gmail_draft_network_error_safety(self):
-        """Verifies that reconcile_gmail_draft handles network exceptions safely without crashing or leaking tokens."""
+        """Verifies that reconcile_gmail_draft raises ReconciliationNetworkError on network exceptions safely without crashing or leaking tokens."""
         mock_http_get = AsyncMock(side_effect=Exception(f"Connection timed out with token {self.mock_token}"))
 
         with patch("backend.google_service.get_valid_access_token", new=AsyncMock(return_value=self.mock_token)), \
              patch.object(gs, "HAS_WORKER_FETCH", True), \
              patch("backend.google_service.http_get", new=mock_http_get):
 
-            reconciled = asyncio.run(reconcile_gmail_draft(
-                user_id=self.mock_user_id,
-                approval_id="appr_net_err_01",
-                expected_to="target@domain.com",
-                expected_subject="Subj",
-                expected_body="Body"
-            ))
+            with self.assertRaises(ReconciliationNetworkError) as ctx:
+                asyncio.run(reconcile_gmail_draft(
+                    user_id=self.mock_user_id,
+                    approval_id="appr_net_err_01",
+                    expected_to="target@domain.com",
+                    expected_subject="Subj",
+                    expected_body="Body"
+                ))
 
-            self.assertIsNone(reconciled)
+            self.assertNotIn(self.mock_token, str(ctx.exception))
 
     # --------------------------------------------------------------------------
     # 10. Positional argument backward-compatibility for _client_post

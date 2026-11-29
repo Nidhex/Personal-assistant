@@ -498,37 +498,47 @@ async def execute_daily_run(user_id: str, trigger_type: str = "manual") -> Dict[
             if "please reply" in full_text or "need your response" in full_text or "rsvp" in full_text:
                 curr_settings = get_or_create_user_settings(user_id)
                 if not curr_settings.get("kill_switch_enabled"):
-                    appr_id = f"appr_auto_{uuid.uuid4().hex}"
-                    draft_body = f"Hello {msg.get('senderName', '')},\n\nI have received your email regarding '{subject}'. I am reviewing it and will follow up shortly.\n\nBest regards,\n{msg.get('senderName', 'User')}"
+                    sender_email = (msg.get("senderEmail") or "").strip()
+                    import re
+                    email_pattern = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+                    placeholder_emails = {
+                        "sender@domain.com", "recipient@domain.com", "collaborator@organization.org",
+                        "user@example.com", "test@example.com", "placeholder@domain.com"
+                    }
+                    if sender_email and re.match(email_pattern, sender_email) and sender_email.lower() not in placeholder_emails:
+                        appr_id = f"appr_auto_{uuid.uuid4().hex}"
+                        conn = get_db()
+                        try:
+                            cursor = conn.cursor()
+                            u_row = cursor.execute("SELECT name FROM users WHERE id = ?", (user_id,)).fetchone()
+                            user_display_name = u_row["name"] if u_row and u_row["name"] else "User"
+                            draft_body = f"Hello {msg.get('senderName', '')},\n\nI have received your email regarding '{subject}'. I am reviewing it and will follow up shortly.\n\nBest regards,\n{user_display_name}"
 
-                    conn = get_db()
-                    try:
-                        cursor = conn.cursor()
-                        # Check duplicate approval
-                        cursor.execute("SELECT id FROM user_approvals WHERE user_id = ? AND subject LIKE ? AND status = 'pending'", (user_id, f"%{subject[:30]}%"))
-                        if not cursor.fetchone():
-                            cursor.execute("""
-                                INSERT INTO user_approvals (id, user_id, type, target, subject, reason, risk_level, draft_content, status, created_at)
-                                VALUES (?, ?, 'Email Draft', ?, ?, ?, 'Medium', ?, 'pending', ?)
-                            """, (
-                                appr_id, user_id, msg.get("senderEmail", "sender@domain.com"),
-                                f"Re: {subject}", "Daily agent formulated reply; requires human review before dispatch.",
-                                draft_body, datetime.now(timezone.utc).isoformat()
-                            ))
-                            conn.commit()
-                            staged_approvals.append(f"Re: {subject} (To: {msg.get('senderName', 'Sender')})")
-                            actions_completed += 1
+                            # Check duplicate approval
+                            cursor.execute("SELECT id FROM user_approvals WHERE user_id = ? AND subject LIKE ? AND status = 'pending'", (user_id, f"%{subject[:30]}%"))
+                            if not cursor.fetchone():
+                                cursor.execute("""
+                                    INSERT INTO user_approvals (id, user_id, type, target, subject, reason, risk_level, draft_content, status, created_at)
+                                    VALUES (?, ?, 'Email Draft', ?, ?, ?, 'Medium', ?, 'pending', ?)
+                                """, (
+                                    appr_id, user_id, sender_email,
+                                    f"Re: {subject}", "Daily agent formulated reply; requires human review before dispatch.",
+                                    draft_body, datetime.now(timezone.utc).isoformat()
+                                ))
+                                conn.commit()
+                                staged_approvals.append(f"Re: {subject} (To: {msg.get('senderName', sender_email)})")
+                                actions_completed += 1
 
-                            log_run_step(
-                                run_id, user_id, step_num, f"Stage Draft Reply: {subject[:30]}",
-                                "propose_draft", "Queued for Human Approval", "completed",
-                                f"Staged outbound email draft in user_approvals (ID: {appr_id}). Action remains paused until approved.",
-                                {"subject": f"Re: {subject}", "target": msg.get("senderEmail", "")},
-                                approval_required=True
-                            )
-                            step_num += 1
-                    finally:
-                        conn.close()
+                                log_run_step(
+                                    run_id, user_id, step_num, f"Stage Draft Reply: {subject[:30]}",
+                                    "propose_draft", "Queued for Human Approval", "completed",
+                                    f"Staged outbound email draft in user_approvals (ID: {appr_id}). Action remains paused until approved.",
+                                    {"subject": f"Re: {subject}", "target": sender_email},
+                                    approval_required=True
+                                )
+                                step_num += 1
+                        finally:
+                            conn.close()
 
         # Step 5: Read Tasks & Calendar Events
         conn = get_db()
