@@ -150,7 +150,7 @@ export default function PrivacyView({ onNavigate }) {
 
         {/* Footer */}
         <div className="text-center text-xs text-[#6B7280] pt-4 border-t border-[#DEDAD0]">
-          &copy; {new Date().getFullYear()} Personal AI Assistant. All rights reserved.
+          &copy; 2026 Personal AI Assistant. All rights reserved.
         </div>
       </div>
     </div>

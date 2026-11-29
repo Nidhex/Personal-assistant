@@ -3,16 +3,9 @@ import {
   ShieldAlert,
   ArrowRight,
   Mail,
-  CheckCircle2,
   Send,
-  Power,
-  Clock,
-  Calendar,
   CheckSquare,
-  AlertTriangle,
-  Sparkles,
-  FileText,
-  UserCheck
+  Sparkles
 } from 'lucide-react'
 
 export default function OverviewView({
@@ -21,7 +14,7 @@ export default function OverviewView({
   tasks = [],
   toggleTask,
   approvals = [],
-  dailyDigest = null,
+  _dailyDigest = null,
   activities = [],
   killSwitchActive = false,
   setKillSwitchActive,
@@ -49,9 +42,18 @@ export default function OverviewView({
   const pendingTasks = tasks ? tasks.filter(t => !t.completed) : []
   const recentTraces = activities ? activities.slice(0, 5) : []
 
-  // Greeting determination
-  const hour = new Date().getHours()
-  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
+  // Greeting & Date determination
+  const [greeting] = useState(() => {
+    const h = new Date().getHours()
+    return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
+  })
+  const [todayFormatted] = useState(() => {
+    return new Date().toLocaleDateString('en-US', {
+      weekday: 'long',
+      month: 'short',
+      day: 'numeric'
+    })
+  })
   const displayName = currentUser?.name ? currentUser.name.split(' ')[0] : 'there'
 
   return (
@@ -68,11 +70,7 @@ export default function OverviewView({
         </div>
 
         <div className="text-xs font-medium text-[#6B7280] font-mono">
-          {new Date().toLocaleDateString('en-US', {
-            weekday: 'long',
-            month: 'short',
-            day: 'numeric'
-          })}
+          {todayFormatted}
         </div>
       </div>
 

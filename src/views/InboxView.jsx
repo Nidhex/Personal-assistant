@@ -43,6 +43,19 @@ export default function InboxView({
   const [searchQuery, setSearchQuery] = useState('')
   const [filterMode, setFilterMode] = useState('all') // 'all' | 'unread'
 
+  const loadMessageDetail = async (id) => {
+    setSelectedMessageId(id)
+    setLoadingDetail(true)
+    try {
+      const detail = await fetchGmailMessageDetail(id)
+      setSelectedMessageDetail(detail)
+    } catch {
+      showToast('Could not load full message content.')
+    } finally {
+      setLoadingDetail(false)
+    }
+  }
+
   const loadMessages = async (token = null) => {
     if (!gmailConnected) {
       setMessages([])
@@ -79,19 +92,6 @@ export default function InboxView({
   useEffect(() => {
     loadMessages(null)
   }, [gmailConnected])
-
-  const loadMessageDetail = async (id) => {
-    setSelectedMessageId(id)
-    setLoadingDetail(true)
-    try {
-      const detail = await fetchGmailMessageDetail(id)
-      setSelectedMessageDetail(detail)
-    } catch {
-      showToast('Could not load full message content.')
-    } finally {
-      setLoadingDetail(false)
-    }
-  }
 
   const handleNextPage = () => {
     if (!nextPageToken) return

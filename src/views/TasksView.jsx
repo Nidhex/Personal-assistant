@@ -3,14 +3,11 @@ import {
   CheckSquare,
   Plus,
   Clock,
-  CheckCircle2,
   Mail,
   ArrowUpDown,
   ChevronRight,
   X,
-  FileText,
-  Edit2,
-  Trash2
+  FileText
 } from 'lucide-react'
 import { createUserTask, toggleUserTask, updateUserTask, deleteUserTask } from '../api'
 
@@ -156,8 +153,8 @@ export default function TasksView({
   }
 
   // Filter logic
-  const todayStr = new Date().toISOString().split('T')[0]
   const filteredTasks = useMemo(() => {
+    const todayStr = new Date().toISOString().split('T')[0]
     return tasks.filter(t => {
       if (filterTab === 'completed') return !!t.completed
       if (filterTab === 'all') return true
@@ -178,7 +175,7 @@ export default function TasksView({
 
       return true
     })
-  }, [tasks, filterTab, todayStr])
+  }, [tasks, filterTab])
 
   // Sort logic
   const sortedTasks = useMemo(() => {

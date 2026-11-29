@@ -846,6 +846,13 @@ def init_db(conn: Optional[Any] = None, adapter: Optional[str] = None, **kwargs)
         except Exception:
             pass
 
+    # Initialize 24-hour memory and facts tables
+    try:
+        from .memory import init_memory_tables
+        init_memory_tables(conn)
+    except Exception:
+        pass
+
     conn.commit()
 
     if owns_conn and hasattr(conn, "close"):
