@@ -655,6 +655,13 @@ async def execute_daily_run(user_id: str, trigger_type: str = "manual") -> Dict[
             WHERE user_id = ?
         """, (datetime.now(timezone.utc).isoformat(), run_status, next_run, datetime.now(timezone.utc).isoformat(), user_id))
 
+        # Step 8b: 24-hour agent memory reset & fact extraction
+        try:
+            from .memory import prune_and_reset_memory
+            prune_and_reset_memory(user_id=user_id, max_age_hours=24, conn=conn)
+        except Exception:
+            pass
+
         conn.commit()
         conn.close()
 
