@@ -5,7 +5,7 @@ import time
 import uuid
 import httpx
 from datetime import datetime, timezone, timedelta
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Tuple
 
 from .database import get_db
 from .google_service import fetch_gmail_messages
@@ -418,7 +418,9 @@ def build_context(
         "tasks": [],
         "calendar_events": [],
         "revision_plans": [],
-        "conversation_history": []
+        "conversation_history": [],
+        "key_facts": [],
+        "recent_summaries": []
     }
 
     # Workspace-specific context
@@ -495,10 +497,23 @@ def build_context(
         cursor.execute("SELECT id, title, event_date, start_time, end_time, category FROM user_calendar_events WHERE user_id = ? AND event_date >= ? ORDER BY event_date ASC, start_time ASC LIMIT 6", (user_id, today_str))
         context["calendar_events"] = [dict(r) for r in cursor.fetchall()]
 
-    # Conversation history (last 12 messages)
+    # Conversation history (latest 12 messages in chronological order)
     if conversation_id:
-        cursor.execute("SELECT role, content FROM messages WHERE conversation_id = ? AND user_id = ? ORDER BY created_at ASC LIMIT 12", (conversation_id, user_id))
-        context["conversation_history"] = [{"role": r["role"], "content": r["content"]} for r in cursor.fetchall()]
+        cursor.execute(
+            "SELECT role, content FROM messages WHERE conversation_id = ? AND user_id = ? ORDER BY created_at DESC LIMIT 12",
+            (conversation_id, user_id)
+        )
+        rows = cursor.fetchall()
+        context["conversation_history"] = [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
+
+    # Load 24-hour persistent memories & rolling summaries
+    try:
+        from .memory import get_user_memory_context
+        mem = get_user_memory_context(user_id, workspace_id, conn=conn)
+        context["key_facts"] = mem.get("key_facts", [])
+        context["recent_summaries"] = mem.get("recent_summaries", [])
+    except Exception:
+        pass
 
     conn.close()
     return context
@@ -523,10 +538,18 @@ async def query_llm_planner(prompt: str, context: Dict[str, Any]) -> str:
     notes_text = "\n".join([f"- Note '{n['title']}': {n['content']}" for n in context.get("notes", [])]) or "None"
     tasks_text = "\n".join([f"- Task: {t['title']} (Due: {t.get('due_date','None')}, Priority: {t.get('priority','normal')}, Completed: {bool(t.get('completed'))})" for t in context.get("tasks", [])]) or "None"
     cal_text = "\n".join([f"- Event: {e['title']} on {e['event_date']} ({e['start_time']} - {e['end_time']})" for e in context.get("calendar_events", [])]) or "None"
+    facts_text = "\n".join([f"- [{f.get('category','fact').upper()}] {f['fact']}" for f in context.get("key_facts", [])]) or "None"
+    summaries_text = "\n".join([f"- {s['summary']}" for s in context.get("recent_summaries", [])]) or "None"
 
     system_instruction = f"""You are the central AI personal assistant.
 User Profile: {context['user'].get('name', 'User')} ({context['user'].get('email', '')}).
 {workspace_info}
+
+Long-Term Memory & Persistent Key Facts (Retained across 24h resets):
+{facts_text}
+
+Past Summaries (Context from older conversations):
+{summaries_text}
 
 Available Workspace Context:
 Notes:

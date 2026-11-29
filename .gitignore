@@ -5,6 +5,8 @@
 
 # Database & SQLite files
 *.db
+*.db-shm
+*.db-wal
 *.sqlite
 *.sqlite3
 backend/data.db
@@ -15,7 +17,9 @@ __pycache__/
 *.py[cod]
 *$py.class
 backend/__pycache__/
-backend/.venv/
+backend/uv.lock
+.venv/
+uv.lock
 .venv/
 .venv-workers/
 python_modules/

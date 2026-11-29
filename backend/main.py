@@ -2487,3 +2487,38 @@ def generate_planning_milestones(req: PlanningGenerateRequest, user: dict = Depe
         {"id": "ms_4", "title": f"Finalize & deliver {goal}", "due_date": target, "status": "pending"},
     ]
     return {"success": True, "goal": goal, "target_date": target, "milestones": milestones}
+
+
+# -------------------------------------------------------------
+# 24-HOUR MEMORY RESET & PERSISTENT FACTS API
+# -------------------------------------------------------------
+class MemoryPruneRequest(BaseModel):
+    max_age_hours: int = 24
+
+@app.get("/api/agent/memory/facts")
+def get_user_memory_facts(user: dict = Depends(get_current_user)):
+    """Retrieves all long-term memory facts and summaries retained for the active user."""
+    from .memory import get_user_memory_context
+    return get_user_memory_context(user_id=user["id"])
+
+@app.post("/api/agent/memory/prune")
+def trigger_memory_prune(req: MemoryPruneRequest = MemoryPruneRequest(), user: dict = Depends(get_current_user)):
+    """Triggers 24-hour memory reset: prunes messages older than max_age_hours, extracting key facts and summaries."""
+    from .memory import prune_and_reset_memory
+    stats = prune_and_reset_memory(user_id=user["id"], max_age_hours=req.max_age_hours)
+    return {"success": True, "stats": stats}
+
+@app.delete("/api/agent/memory/facts/{fact_id}")
+def delete_memory_fact(fact_id: str, user: dict = Depends(get_current_user)):
+    """Allows user to remove a specific long-term memory fact."""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM user_memory_facts WHERE id = ? AND user_id = ?", (fact_id, user["id"]))
+    rowcount = cursor.rowcount if hasattr(cursor, "rowcount") else 0
+    if hasattr(conn, "commit"):
+        conn.commit()
+    conn.close()
+    if rowcount == 0:
+        raise HTTPException(status_code=404, detail="Memory fact not found.")
+    return {"success": True}
+

@@ -5,19 +5,13 @@ import {
   Send,
   Bot,
   User,
-  FolderOpen,
   ChevronRight,
   MessageSquare,
   Trash2,
   RefreshCw,
-  Sparkles,
   ShieldAlert,
   AlertTriangle,
-  FileText,
   CheckCircle2,
-  Calendar,
-  Clock,
-  Layers,
   StickyNote
 } from 'lucide-react'
 import {
@@ -150,6 +144,21 @@ export default function WorkspacesChatView({
     scrollToBottom()
   }, [messages, sending])
 
+  // Create new conversation
+  const handleNewConversation = async () => {
+    try {
+      const title = isMainChatOnly ? 'General Assistant Chat' : `${currentWs?.name || 'Workspace'} Chat`
+      const data = await createConversation(effectiveWorkspaceId, title)
+      if (data.conversation) {
+        setConversations(prev => [data.conversation, ...prev])
+        setActiveConvId(data.conversation.id)
+        setMessages([])
+      }
+    } catch {
+      showToast('Failed to initialize new conversation.')
+    }
+  }
+
   // Load conversations when workspace changes
   const loadConversations = async () => {
     setLoadingConversations(true)
@@ -208,21 +217,6 @@ export default function WorkspacesChatView({
       loadWorkspaceNotes(currentWs.id)
     }
   }, [effectiveWorkspaceId, isMainChatOnly])
-
-  // Create new conversation
-  const handleNewConversation = async () => {
-    try {
-      const title = isMainChatOnly ? 'General Assistant Chat' : `${currentWs?.name || 'Workspace'} Chat`
-      const data = await createConversation(effectiveWorkspaceId, title)
-      if (data.conversation) {
-        setConversations(prev => [data.conversation, ...prev])
-        setActiveConvId(data.conversation.id)
-        setMessages([])
-      }
-    } catch {
-      showToast('Failed to initialize new conversation.')
-    }
-  }
 
   // Delete conversation
   const handleDeleteConversation = async (convId, e) => {

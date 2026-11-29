@@ -76,7 +76,7 @@ The project design specifies 12 foundational capabilities. The table below delin
 | # | Feature Name | Description | Original Scope | Current Implementation Status |
 | :---: | :--- | :--- | :---: | :--- |
 | **1** | **Inbox Reading & Important Mail** | Read-only Gmail inbox inspection, importance ranking, unread filtering, and message detail viewing. | MVP | **Implemented & Live**: Full split-panel email reader connected to live Gmail via official Google OAuth (`gmail.readonly`). |
-| **2** | **Calendar & Task Updates** | Schedule timeline, Month/Week/Day views, task deadline mapping, and proactive conflict detection. | MVP | **Implemented & Live**: Full calendar grid and task workspace with start/end time overlap checks and database-backed tasks. |
+| **2** | **Calendar & Task Updates** | Schedule timeline, Month/Week/Day views, task deadline mapping, and proactive conflict detection. | MVP | **Implemented & Live**: Full interactive calendar grid and task workspace with real-time start/end time overlap conflict detection and database-backed events and tasks (direct write sync with external Google Calendar API is pending external app verification). |
 | **3** | **Reply Drafts** | Automatic formulation of contextual draft responses to incoming emails without sending. | MVP | **Implemented (Supervised)**: Drafts render inside the human approval queue; direct sending is strictly blocked. |
 | **4** | **YouTube Video Notes** | Topic-wise structured notes, simple explanations, and revision questions from lecture videos. | MVP | **Implemented**: URL validation, mandatory no-transcript safeguard, manual transcript timestamp parser, and task extraction. |
 | **5** | **Study Help for Exams** | Document-grounded topic extraction, exam date scheduling, revision plans, and practice questions. | MVP | **Implemented**: Client-side text document reader, grounded question generator, and direct export of revision sessions to tasks. |
@@ -610,9 +610,9 @@ The project follows a phased implementation plan outlined in the design document
 ## Current Limitations
 
 1. **Google OAuth Verification Status**: The Google Cloud project is currently registered in **Testing** mode. Under Google OAuth policies, only developer-whitelisted "Test Users" can sign in. Public Google accounts require completing Google App Verification.
-2. **Read-Only Scopes**: Outbound email sending and direct Google Calendar event writing are deliberately disabled to prevent accidental modifications.
+2. **Read-Only Scopes**: Outbound email sending and direct external Google Calendar event writing are deliberately disabled to prevent accidental modifications (calendar scheduling is managed safely within the app's database with conflict detection).
 3. **Automated YouTube Scraping**: Public videos without accessible transcripts halt automatically under the mandatory no-transcript rule. Manual transcript text pasting is supported as a reliable fallback.
-4. **Task Editing & Deletion**: Current backend endpoints support task creation (`POST /api/user/tasks`) and completion toggling (`POST /api/user/tasks/{id}/toggle`). Full edit and deletion endpoints are scheduled for Phase 2.
+4. **Task Editing & Deletion**: Fully implemented and live. Tasks can be created (`POST /api/user/tasks`), edited (`PUT /api/user/tasks/{id}`), toggled (`POST /api/user/tasks/{id}/toggle`), and deleted (`DELETE /api/user/tasks/{id}`).
 
 ---
 
@@ -632,7 +632,7 @@ Contributions are welcome. Please follow these guidelines:
 
 ## License
 
-A formal open-source license has not yet been selected for this project. All rights are currently reserved by the repository owner.
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
 
 ## Semantic search (optional)

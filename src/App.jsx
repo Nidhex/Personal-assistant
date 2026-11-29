@@ -52,7 +52,12 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState(null)
   const [gmailConnected, setGmailConnected] = useState(false)
   const [authStatus, setAuthStatus] = useState({ google_configured: false, dev_test_mode_enabled: false })
-  const [authError, setAuthError] = useState(null)
+  const [authError] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return new URLSearchParams(window.location.search).get('auth_error') || null
+    }
+    return null
+  })
 
   // Navigation
   const [activeTab, setActiveTab] = useState('overview')
@@ -170,9 +175,6 @@ export default function App() {
     } catch {}
 
     const params = new URLSearchParams(window.location.search)
-    if (params.get('auth_error')) {
-      setAuthError(params.get('auth_error'))
-    }
     if (params.get('auth_success') || params.get('auth_error')) {
       window.history.replaceState({}, document.title, window.location.pathname)
     }
