@@ -1,7 +1,7 @@
 # Kyrozenith - Personal AI Assistant
 Team: bytebrigates
 
-An AI-powered personal assistant designed to help users organize everyday work, synthesize information from connected sources, and automate routine tasks while keeping critical decisions under strict human supervision.
+An AI-powered personal assistant It uses an LLM API for planning,  the app also has its own task/calendar storage, scheduler, tool execution, approval checks, kill switch and activity history. designed to help users organize everyday work, synthesize information from connected sources, and automate routine tasks while keeping critical decisions under strict human supervision.
 
 ---
 
