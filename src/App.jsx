@@ -340,7 +340,7 @@ export default function App() {
             </div>
             <div>
               <div className="text-xs font-semibold tracking-tight text-[#FFFDF8]">
-                Personal Assistant
+                Kyrozenith
               </div>
               <div className="text-[10px] text-[#8E8E8E] font-medium tracking-wide">
                 Supervised Workspace

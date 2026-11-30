@@ -1,4 +1,5 @@
-# Personal AI Assistant
+# Kyrozenith - Personal AI Assistant
+Team: bytebrigates
 
 An AI-powered personal assistant designed to help users organize everyday work, synthesize information from connected sources, and automate routine tasks while keeping critical decisions under strict human supervision.
 
@@ -654,3 +655,20 @@ Install dev/test dependencies (including `pytest-asyncio` for `asyncio_mode=auto
 pip install -r backend/requirements.txt -r requirements-dev.txt
 python -m pytest --timeout=30
 ```
+
+
+## Additional Implemented Features
+
+- **Tasks Page** (`src/views/TasksView.jsx`, `backend/main.py`): Full task create, inline edit, complete/reopen, delete with confirmation, filters, and sorting — **available in the UI**.
+- **Calendar Time Blocks** (`src/views/CalendarView.jsx`, `backend/main.py`): Internal SQLite calendar events with overlap/conflict detection — **available in the UI**.
+- **Main Chat & Workspace Conversations** (`src/views/WorkspacesChatView.jsx`, `backend/agent.py`): Per-user, per-workspace chat conversations with policy gate — **available in the UI** (uses deterministic fallback when no AI key is configured).
+- **Workspace Notes, Export, Import & Read-Only Sharing** (`backend/main.py`, `src/views/WorkspacesChatView.jsx`): Workspace notes are **available in the UI**; JSON export/import and revocable read-only share tokens (`/api/user/workspaces/{id}/export`, `/import`, `/share`, `/api/shared/workspaces/{token}`) are **backend API only**.
+- **Persistent Agent Memory** (`backend/memory.py`, `backend/agent.py`): User-scoped memory facts and conversation summaries — **backend API only** / internal agent context.
+- **Scheduled Agent Runs & Daily Briefing** (`src/views/DailyDigestView.jsx`, `backend/scheduler.py`, `backend/orchestrator.py`): Opt-in daily schedule settings, "Run Agent Now", and 12-hour pending approval reminders — **available in the UI** (live Gmail/AI enrichment **needs configuration/credentials**).
+- **Activity & Trace** (`src/views/ActivityTraceView.jsx`): Execution audit log of agent actions, refusals, and task/approval events — **available in the UI**.
+- **Connected Accounts & Settings** (`src/views/AccountsSettingsView.jsx`): Google OAuth connection status, disconnect/revocation, and sign-out — **available in the UI** (live OAuth **needs configuration/credentials**).
+- **Privacy & Terms Pages** (`src/views/PrivacyView.jsx`, `src/views/TermsView.jsx`): Public `/privacy` and `/terms` views — **available in the UI**.
+- **Spaced-Repetition & Study Question Tracking** (`src/views/StudyView.jsx`, `backend/main.py`): +1/+3/+7 day revision task scheduling and question result re-queueing (`/api/study/spaced-repetition`, `/api/study/question-result`) — **backend API only**.
+- **Gmail Draft Staging** (`backend/google_service.py`, `backend/main.py`): Approving an `Email Draft` creates a draft via `users.drafts.create` (`gmail.compose`, drafts only, never sent) — **needs configuration/credentials** (requires Google OAuth app verification).
+- **Cloudflare Worker / D1 Compatibility** (`worker.py`, `backend/worker.py`, `backend/d1_migrator.py`, `migrations/`): Worker entrypoint and D1 schema migrations — **needs configuration/credentials** (deployed D1).
+- **Development Test User Login** (`src/views/LoginView.jsx`, `backend/main.py`): One-click dev login when `ENVIRONMENT=development` and `DEV_TEST_MODE=true` — **available in the UI** (dev mode only).

@@ -36,10 +36,10 @@ export default function TermsView({ onNavigate }) {
             Terms of Service
           </h1>
           <p className="text-xs text-[#6B7280]">
-            Last updated: November 2026 • Applies to Personal AI Assistant
+            Last updated: November 2026 • Applies to Kyrozenith - Personal AI Assistant
           </p>
           <p className="text-xs text-[#4B5563] leading-relaxed">
-            Please read these Terms of Service (&quot;Terms&quot;) carefully before using the Personal AI Assistant web application (&quot;Application&quot;, &quot;Service&quot;). By accessing or using the Application, you agree to be bound by these Terms. If you do not agree to these Terms, do not use the Application.
+            Please read these Terms of Service (&quot;Terms&quot;) carefully before using the Kyrozenith web application (&quot;Application&quot;, &quot;Service&quot;). By accessing or using the Application, you agree to be bound by these Terms. If you do not agree to these Terms, do not use the Application.
           </p>
         </div>
 
@@ -52,7 +52,7 @@ export default function TermsView({ onNavigate }) {
               <h2>1. Description of Application Services</h2>
             </div>
             <p className="text-xs text-[#4B5563] leading-relaxed">
-              Personal AI Assistant is an interactive productivity software designed for individual personal productivity and study workflows. Core features include:
+              Kyrozenith is an interactive productivity software designed for individual personal productivity and study workflows. Core features include:
             </p>
             <ul className="text-xs text-[#4B5563] space-y-1.5 list-disc pl-5">
               <li><strong>Task Management:</strong> Creating, prioritizing, editing, and completing personal tasks.</li>
@@ -83,7 +83,7 @@ export default function TermsView({ onNavigate }) {
               <h2>3. User Responsibilities &amp; Acceptable Use</h2>
             </div>
             <p className="text-xs text-[#4B5563] leading-relaxed">
-              When using Personal AI Assistant, you agree to:
+              When using Kyrozenith, you agree to:
             </p>
             <ul className="text-xs text-[#4B5563] space-y-1.5 list-disc pl-5">
               <li>Use the Application solely for lawful personal productivity purposes.</li>
@@ -113,7 +113,7 @@ export default function TermsView({ onNavigate }) {
               <h2>5. Limitation of Liability</h2>
             </div>
             <p className="text-xs text-[#4B5563] leading-relaxed">
-              To the maximum extent permitted by applicable law, the developers, contributors, and operators of Personal AI Assistant shall not be liable for any direct, indirect, incidental, consequential, special, or exemplary damages, including but not limited to loss of data, loss of business, missed deadlines, or service interruptions arising out of or in connection with your use of the Application.
+              To the maximum extent permitted by applicable law, the developers, contributors, and operators of Kyrozenith shall not be liable for any direct, indirect, incidental, consequential, special, or exemplary damages, including but not limited to loss of data, loss of business, missed deadlines, or service interruptions arising out of or in connection with your use of the Application.
             </p>
           </div>
 
@@ -131,7 +131,7 @@ export default function TermsView({ onNavigate }) {
 
         {/* Footer */}
         <div className="text-center text-xs text-[#6B7280] pt-4 border-t border-[#DEDAD0]">
-          &copy; 2026 Personal AI Assistant. All rights reserved.
+          &copy; 2026 Kyrozenith. All rights reserved.
         </div>
       </div>
     </div>

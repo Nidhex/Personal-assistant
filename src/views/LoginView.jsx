@@ -52,7 +52,7 @@ export default function LoginView({
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFFDF8] border border-[#DEDAD0] shadow-warm-sm">
             <ShieldCheck className="h-6 w-6 text-[#242424]" />
           </div>
-          <h1 className="text-xl font-semibold tracking-tight text-[#242424]">Personal Assistant</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-[#242424]">Kyrozenith - Personal AI Assistant</h1>
           <p className="text-xs text-[#6B7280]">
             Sign in to access your supervised workspaces, inbox, and schedule.
           </p>

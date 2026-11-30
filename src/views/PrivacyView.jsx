@@ -36,10 +36,10 @@ export default function PrivacyView({ onNavigate }) {
             Privacy Policy
           </h1>
           <p className="text-xs text-[#6B7280]">
-            Last updated: November 2026 • Applies to Personal AI Assistant
+            Last updated: November 2026 • Applies to Kyrozenith - Personal AI Assistant
           </p>
           <p className="text-xs text-[#4B5563] leading-relaxed">
-            Personal AI Assistant (&quot;we&quot;, &quot;our&quot;, or &quot;the Application&quot;) is a personal productivity web application designed to help individual users manage tasks, audit schedule conflicts, plan projects, organize study notes, and summarize incoming communications. We take your privacy seriously and maintain strict policies regarding user data handling.
+            Kyrozenith (&quot;we&quot;, &quot;our&quot;, or &quot;the Application&quot;) is a personal productivity web application designed to help individual users manage tasks, audit schedule conflicts, plan projects, organize study notes, and summarize incoming communications. We take your privacy seriously and maintain strict policies regarding user data handling.
           </p>
         </div>
 
@@ -52,7 +52,7 @@ export default function PrivacyView({ onNavigate }) {
               <h2>1. Google OAuth 2.0 & Identity Data Collection</h2>
             </div>
             <p className="text-xs text-[#4B5563] leading-relaxed">
-              When you sign in to Personal AI Assistant using Google OAuth 2.0, we request access to basic identity scopes:
+              When you sign in to Kyrozenith using Google OAuth 2.0, we request access to basic identity scopes:
             </p>
             <ul className="text-xs text-[#4B5563] space-y-1.5 list-disc pl-5">
               <li><code className="bg-[#EFECE2] px-1 py-0.5 rounded font-mono text-[11px]">openid</code>: Unique identifier verification</li>
@@ -81,7 +81,7 @@ export default function PrivacyView({ onNavigate }) {
               <p><strong>Purpose of Access:</strong> Gmail read-only access (<code className="font-mono text-[11px]">gmail.readonly</code>) is used exclusively to fetch message subject lines, sender metadata, timestamps, and message snippets so you can review emails inside your personal dashboard and allow the Assistant to propose actionable task items. Draft composition access (<code className="font-mono text-[11px]">gmail.compose</code>) is used exclusively to stage proposed email replies in your Gmail Drafts folder upon your explicit sign-off in the Approvals workspace.</p>
               <p><strong>Scope Limitations:</strong> We do NOT request permissions to autonomously send, modify, forward, archive, or delete your emails. The Application cannot send emails on your behalf; staged drafts remain in your Drafts folder for your final manual review and sending directly within Gmail.</p>
               <p><strong>Supervised Human-in-the-Loop Policy:</strong> The Assistant NEVER takes autonomous external actions, updates tasks, or creates drafts without your explicit review and approval in the Approvals panel.</p>
-              <p><strong>Compliance with Google Limited Use Policy:</strong> Personal AI Assistant&apos;s use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer" className="text-[#854D0E] underline font-medium">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+              <p><strong>Compliance with Google Limited Use Policy:</strong> Kyrozenith&apos;s use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer" className="text-[#854D0E] underline font-medium">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
               <p>We do not use Google user data to serve advertisements, train generalized third-party machine learning models, or transfer data to data brokers.</p>
             </div>
           </div>
@@ -141,7 +141,7 @@ export default function PrivacyView({ onNavigate }) {
               For privacy-related inquiries, data requests, or questions regarding our Google OAuth integration, please contact:
             </p>
             <div className="bg-[#F7F4EB] border border-[#DEDAD0] p-3 rounded-xl text-xs space-y-1 font-mono text-[#242424]">
-              <div><strong>Application:</strong> Personal AI Assistant</div>
+              <div><strong>Application:</strong> Kyrozenith - Personal AI Assistant</div>
               <div><strong>Administrator:</strong> Nidhish Vaishnav</div>
               <div><strong>Email:</strong> nidsvaishnav10@gmail.com</div>
               <div><strong>Deployment:</strong> Cloudflare Workers &amp; Pages</div>
@@ -151,7 +151,7 @@ export default function PrivacyView({ onNavigate }) {
 
         {/* Footer */}
         <div className="text-center text-xs text-[#6B7280] pt-4 border-t border-[#DEDAD0]">
-          &copy; 2026 Personal AI Assistant. All rights reserved.
+          &copy; 2026 Kyrozenith. All rights reserved.
         </div>
       </div>
     </div>
