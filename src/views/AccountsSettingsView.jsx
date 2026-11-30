@@ -248,7 +248,7 @@ export default function AccountsSettingsView({
               className="rounded-xl border border-[#EBC1D9] bg-[#EBC1D9]/30 px-4 py-2 text-xs font-semibold text-[#171717] hover:bg-[#EBC1D9]/60 transition-colors flex items-center gap-2 cursor-pointer"
             >
               <LogOut className="h-3.5 w-3.5" />
-              <span>Sign Out of Personal Assistant</span>
+              <span>Sign Out of Kyrozenith</span>
             </button>
           </div>
         </div>
