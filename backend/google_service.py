@@ -3,6 +3,7 @@ import asyncio
 import base64
 import re
 from datetime import datetime, timezone, timedelta
+from typing import Any, Optional, Dict, List, Union
 from urllib.parse import urlencode
 import httpx
 from dotenv import load_dotenv
@@ -11,17 +12,114 @@ from .http_client import HAS_WORKER_FETCH, http_get, http_post
 from .security import encrypt_token, decrypt_token, is_expired
 from .database import get_db
 
+class GoogleAuthRequiredError(Exception):
+    """Raised when Google account is disconnected or access/refresh token is missing/expired."""
+    pass
+
+class GmailScopeMissingError(Exception):
+    """Raised when Gmail API returns 403 specifically due to missing OAuth scopes (e.g. gmail.compose)."""
+    pass
+
+class GmailPermissionDeniedError(Exception):
+    """Raised on general Gmail HTTP 403 permission restrictions (e.g. domain policy, admin block)."""
+    pass
+
+class GmailApiRejectionError(Exception):
+    """Raised when the Gmail API explicitly rejects a draft creation request with a client error (e.g. 400)."""
+    pass
+
+class GmailNetworkError(RuntimeError):
+    """Raised when network error or timeout occurs during Gmail operations."""
+    pass
+
+class UncertainDraftOutcomeError(RuntimeError):
+    """Raised when draft creation outcome is indeterminate (e.g. 200 without draft id)."""
+    pass
+
+class ReconciliationIndeterminateError(Exception):
+    """Base exception raised when Gmail draft reconciliation cannot be completed reliably."""
+    pass
+
+class ReconciliationNetworkError(ReconciliationIndeterminateError, GmailNetworkError):
+    """Raised when transport/network errors or timeouts prevent completing draft reconciliation."""
+    pass
+
+class ReconciliationApiError(ReconciliationIndeterminateError):
+    """Raised when the Gmail API returns an unexpected error HTTP status (>= 400)."""
+    def __init__(self, message: str, status_code: int = 0):
+        super().__init__(message)
+        self.status_code = status_code
+
+class ReconciliationIncompleteError(ReconciliationIndeterminateError):
+    """Raised when draft listing reaches pagination bound with remaining uninspected drafts."""
+    pass
+
+def is_gmail_scope_missing_error(resp) -> bool:
+    """
+    Inspects a Gmail API HTTP 403 response to reliably determine if it is due to
+    a missing OAuth scope (e.g. ACCESS_TOKEN_SCOPE_INSUFFICIENT or insufficientPermissions).
+    Avoids classifying generic permission/policy errors as missing OAuth scopes.
+    """
+    if getattr(resp, "status_code", None) != 403:
+        return False
+
+    err_data = None
+    try:
+        err_data = resp.json()
+    except Exception:
+        err_data = None
+
+    if isinstance(err_data, dict):
+        err = err_data.get("error") or {}
+
+        # 1. Specific Google RPC ErrorInfo identifiers in details[]
+        for d in err.get("details") or []:
+            if isinstance(d, dict):
+                reason = str(d.get("reason") or "").strip()
+                if reason in ("ACCESS_TOKEN_SCOPE_INSUFFICIENT", "INSUFFICIENT_SCOPES"):
+                    return True
+
+        # 2. Specific Google API v1 Error reason codes in errors[]
+        for e in err.get("errors") or []:
+            if isinstance(e, dict):
+                reason = str(e.get("reason") or "").strip()
+                if reason in ("ACCESS_TOKEN_SCOPE_INSUFFICIENT", "insufficientPermissions"):
+                    return True
+
+        # 3. Unambiguous scope-specific error message
+        msg = str(err.get("message") or "")
+        msg_lower = msg.lower()
+        if "insufficient authentication scopes" in msg_lower or "gmail.compose" in msg_lower:
+            return True
+
+    # 4. Fallback check raw text payload strictly for unambiguous Google scope error tokens
+    raw_text = getattr(resp, "text", "") or ""
+    if "ACCESS_TOKEN_SCOPE_INSUFFICIENT" in raw_text or "insufficientPermissions" in raw_text:
+        return True
+
+    return False
+
 async def _client_get(url: str, headers: dict = None, params: dict = None, timeout: float = 15.0):
     if HAS_WORKER_FETCH:
         return await http_get(url, headers=headers, params=params, timeout=timeout)
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(timeout=timeout) as client:
         return await client.get(url, headers=headers, params=params, timeout=timeout)
 
-async def _client_post(url: str, data: dict = None, headers: dict = None, timeout: float = 15.0):
+async def _client_post(
+    url: str,
+    data: dict = None,
+    headers: dict = None,
+    timeout: float = 15.0,
+    *,
+    json_data: Any = None,
+    **kwargs
+):
+    if json_data is None and "json" in kwargs:
+        json_data = kwargs["json"]
     if HAS_WORKER_FETCH:
-        return await http_post(url, data=data, headers=headers, timeout=timeout)
-    async with httpx.AsyncClient() as client:
-        return await client.post(url, data=data, headers=headers, timeout=timeout)
+        return await http_post(url, data=data, json_data=json_data, headers=headers, timeout=timeout)
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        return await client.post(url, data=data, json=json_data, headers=headers, timeout=timeout)
 
 load_dotenv()
 
@@ -125,7 +223,7 @@ def is_dev_test_mode(request=None) -> bool:
         return True
     return os.getenv("DEV_TEST_MODE", "false").lower() == "true"
 
-# Exact permissions requested for initial MVP (strictly read-only)
+# Exact permissions requested: identity, read-only email inspection, and staging drafts for human review
 GOOGLE_SCOPES = [
     "openid",
     "https://www.googleapis.com/auth/userinfo.email",
@@ -528,7 +626,7 @@ async def create_gmail_draft(user_id: str, to: str, subject: str, body: str, app
 
     access_token = await get_valid_access_token(user_id)
     if not access_token:
-        raise Exception("Google account not connected or token expired. Please re-authorize Google OAuth.")
+        raise GoogleAuthRequiredError("Google account not connected or token expired. Please re-authorize Google OAuth.")
 
     msg = EmailMessage()
     msg["To"] = to or ""
@@ -538,20 +636,31 @@ async def create_gmail_draft(user_id: str, to: str, subject: str, body: str, app
     msg.set_content(body or "")
     raw_b64 = base64.urlsafe_b64encode(msg.as_bytes()).decode("ascii")
 
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        resp = await client.post(
+    try:
+        resp = await _client_post(
             "https://gmail.googleapis.com/gmail/v1/users/me/drafts",
             headers={"Authorization": f"Bearer {access_token}", "Content-Type": "application/json"},
-            json={"message": {"raw": raw_b64}},
+            json_data={"message": {"raw": raw_b64}},
+            timeout=10.0,
         )
+    except Exception as e:
+        raise GmailNetworkError(f"Gmail API network error or timeout during draft creation: {type(e).__name__}")
+    if resp.status_code == 400:
+        raise GmailApiRejectionError("Gmail draft creation failed (400).")
+    if resp.status_code == 401:
+        raise GoogleAuthRequiredError("Gmail draft creation failed (401).")
     if resp.status_code == 403:
-        raise Exception("Gmail compose permission missing. Please re-authorize Google OAuth to grant gmail.compose.")
+        if is_gmail_scope_missing_error(resp):
+            raise GmailScopeMissingError("Gmail compose permission missing. Please re-authorize Google OAuth to grant gmail.compose.")
+        raise GmailPermissionDeniedError("Gmail draft creation permission denied (403).")
+    if resp.status_code >= 500:
+        raise RuntimeError(f"Gmail draft creation failed ({resp.status_code}).")
     if resp.status_code >= 400:
-        raise Exception(f"Gmail draft creation failed ({resp.status_code}).")
+        raise GmailApiRejectionError(f"Gmail draft creation failed ({resp.status_code}).")
     data = resp.json()
     draft_id = (data.get("id") or "").strip()
     if not draft_id:
-        raise RuntimeError("UNCERTAIN_DRAFT_OUTCOME: Gmail draft API returned no draft ID.")
+        raise UncertainDraftOutcomeError("UNCERTAIN_DRAFT_OUTCOME: Gmail draft API returned no draft ID.")
     return draft_id
 
 
@@ -580,35 +689,109 @@ async def reconcile_gmail_draft(
     expected_to: str = "",
     expected_subject: str = "",
     expected_body: str = "",
+    max_pages: int = 5,
+    page_size: int = 50,
 ) -> str | None:
-    """Reconciles an in-flight Gmail draft. Adoption requires exact X-Assistant-Approval-Id marker AND exact content (To, Subject, Body) match."""
-    access_token = await get_valid_access_token(user_id)
-    if not access_token or not approval_id:
+    """
+    Reconciles an in-flight Gmail draft against user drafts.
+    Adoption requires exact X-Assistant-Approval-Id marker AND exact content (To, Subject, Body) match.
+
+    Returns:
+        str: The matching draft ID if found.
+        None: When an exhaustive search confirms no matching draft exists (confirmed absence).
+
+    Raises:
+        GoogleAuthRequiredError: If Google token is missing or unauthorized (401).
+        GmailScopeMissingError: If Gmail compose scope is missing (403).
+        GmailPermissionDeniedError: If Gmail permissions are denied (403).
+        ReconciliationNetworkError: On transport/timeout network errors during list or detail.
+        ReconciliationApiError: If Gmail API returns an unexpected error status (>= 400).
+        ReconciliationIncompleteError: If pagination search limit is reached with uninspected drafts remaining.
+    """
+    if not approval_id:
         return None
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        list_resp = await client.get(
-            "https://gmail.googleapis.com/gmail/v1/users/me/drafts?maxResults=20",
-            headers={"Authorization": f"Bearer {access_token}"},
-        )
+
+    access_token = await get_valid_access_token(user_id)
+    if not access_token:
+        raise GoogleAuthRequiredError("Google account not connected or token expired. Please re-authorize Google OAuth.")
+
+    page_token = None
+    page_count = 0
+
+    while page_count < max_pages:
+        page_count += 1
+        query_parts = [f"maxResults={page_size}"]
+        if page_token:
+            query_parts.append(f"pageToken={page_token}")
+        url = f"https://gmail.googleapis.com/gmail/v1/users/me/drafts?{'&'.join(query_parts)}"
+
+        try:
+            list_resp = await _client_get(
+                url,
+                headers={"Authorization": f"Bearer {access_token}"},
+                timeout=10.0,
+            )
+        except Exception as e:
+            raise ReconciliationNetworkError(f"Network error or timeout listing Gmail drafts: {type(e).__name__}")
+
+        if list_resp.status_code == 401:
+            raise GoogleAuthRequiredError("Gmail draft reconciliation failed (401 unauthorized).")
+        if list_resp.status_code == 403:
+            if is_gmail_scope_missing_error(list_resp):
+                raise GmailScopeMissingError("Gmail compose permission missing during draft reconciliation.")
+            raise GmailPermissionDeniedError("Gmail draft reconciliation permission denied (403).")
         if list_resp.status_code >= 400:
-            return None
-        drafts = list_resp.json().get("drafts", []) or []
+            raise ReconciliationApiError(
+                f"Gmail API drafts list failed ({list_resp.status_code}).",
+                status_code=list_resp.status_code
+            )
+
+        try:
+            list_data = list_resp.json() or {}
+        except Exception as e:
+            raise ReconciliationIndeterminateError(f"Failed to parse Gmail drafts list response: {type(e).__name__}")
+
+        drafts = list_data.get("drafts", []) or []
         for d in drafts:
             did = d.get("id")
             if not did:
                 continue
-            det_resp = await client.get(
-                f"https://gmail.googleapis.com/gmail/v1/users/me/drafts/{did}?format=full",
-                headers={"Authorization": f"Bearer {access_token}"},
-            )
-            if det_resp.status_code >= 400:
+            try:
+                det_resp = await _client_get(
+                    f"https://gmail.googleapis.com/gmail/v1/users/me/drafts/{did}?format=full",
+                    headers={"Authorization": f"Bearer {access_token}"},
+                    timeout=10.0,
+                )
+            except Exception as e:
+                raise ReconciliationNetworkError(f"Network error or timeout fetching detail for draft {did}: {type(e).__name__}")
+
+            if det_resp.status_code == 404:
+                # Concurrently deleted draft in mailbox; safely skip
                 continue
-            det = det_resp.json()
+            if det_resp.status_code == 401:
+                raise GoogleAuthRequiredError("Gmail draft detail retrieval failed (401 unauthorized).")
+            if det_resp.status_code == 403:
+                if is_gmail_scope_missing_error(det_resp):
+                    raise GmailScopeMissingError("Gmail compose permission missing during draft reconciliation.")
+                raise GmailPermissionDeniedError("Gmail draft detail retrieval permission denied (403).")
+            if det_resp.status_code >= 400:
+                raise ReconciliationApiError(
+                    f"Gmail API draft detail failed ({det_resp.status_code}) for draft {did}.",
+                    status_code=det_resp.status_code
+                )
+
+            try:
+                det = det_resp.json() or {}
+            except Exception as e:
+                raise ReconciliationIndeterminateError(f"Failed to parse draft detail for {did}: {type(e).__name__}")
+
             payload = det.get("message", {}).get("payload", {}) or {}
             headers = payload.get("headers", []) or []
             hmap = {(h.get("name") or "").lower(): (h.get("value") or "") for h in headers}
+
             if hmap.get("x-assistant-approval-id") != approval_id:
                 continue
+
             body_text = _extract_gmail_body(payload)
             if (
                 _norm_text(hmap.get("to", "")) == _norm_text(expected_to)
@@ -616,5 +799,20 @@ async def reconcile_gmail_draft(
                 and _norm_text(body_text) == _norm_text(expected_body)
             ):
                 return did
+
+            # Marker matches this approval ID, but content was altered or mismatched:
+            # Do not return None prematurely; continue examining remaining drafts and pages
+            # in case another draft for this approval ID matches the expected content.
+            continue
+
+        next_token = list_data.get("nextPageToken")
+        if not next_token:
+            # Exhaustive search completed through all available drafts; no matching draft exists
             return None
-    return None
+
+        page_token = next_token
+
+    # Reached pagination bound while more drafts still exist
+    raise ReconciliationIncompleteError(
+        f"Reconciliation search reached maximum page limit ({max_pages}) with remaining uninspected drafts; search is incomplete."
+    )

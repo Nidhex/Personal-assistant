@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react'
 import {
   Sparkles,
   Play,
-  Clock,
   Calendar,
   CheckCircle2,
   AlertTriangle,
@@ -12,7 +11,6 @@ import {
   RefreshCw,
   Mail,
   CheckSquare,
-  FileText,
   ChevronDown,
   ChevronRight,
   Settings,
@@ -46,7 +44,7 @@ const COMMON_TIMEZONES = [
 
 export default function DailyDigestView({
   showToast,
-  currentUser = null,
+  _currentUser = null,
   killSwitchActive = false,
   setKillSwitchActive,
   setActiveTab

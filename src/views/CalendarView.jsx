@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react'
-import { createCalendarEvent, updateCalendarEvent, deleteCalendarEvent } from '../api'
+import { createCalendarEvent, deleteCalendarEvent } from '../api'
 import {
   Calendar as CalendarIcon,
   Clock,
@@ -50,8 +50,8 @@ export default function CalendarView({
   setActiveTab
 }) {
   const [viewMode, setViewMode] = useState('week') // 'month' | 'week' | 'day'
-  const [currentDate, setCurrentDate] = useState(new Date())
-  const [selectedDateStr, setSelectedDateStr] = useState(
+  const [currentDate, setCurrentDate] = useState(() => new Date())
+  const [selectedDateStr, setSelectedDateStr] = useState(() =>
     new Date().toISOString().split('T')[0]
   )
 
@@ -224,6 +224,7 @@ export default function CalendarView({
     const diff = curr.getDate() - day + (day === 0 ? -6 : 1) // start on Monday
     const monday = new Date(curr.setDate(diff))
 
+    const todayIso = new Date().toISOString().split('T')[0]
     const days = []
     for (let i = 0; i < 7; i++) {
       const d = new Date(monday)
@@ -234,7 +235,7 @@ export default function CalendarView({
         name: d.toLocaleDateString('en-US', { weekday: 'short' }),
         dateNumber: d.getDate(),
         fullDateStr: dStr,
-        isToday: dStr === new Date().toISOString().split('T')[0],
+        isToday: dStr === todayIso,
         isSelected: dStr === selectedDateStr,
         eventCount: count
       })

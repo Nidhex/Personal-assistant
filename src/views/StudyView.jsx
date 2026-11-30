@@ -11,11 +11,7 @@ import {
   Calendar,
   Plus,
   HelpCircle,
-  ExternalLink,
-  ChevronDown,
-  ChevronUp,
-  ArrowRight,
-  ShieldAlert
+  Download
 } from 'lucide-react'
 import { createUserTask, fetchYouTubeNotes } from '../api'
 
@@ -28,6 +24,46 @@ function isValidYouTubeUrl(url) {
     clean.includes('youtu.be/') ||
     clean.includes('youtube.com/embed/')
   )
+}
+
+// Helper to generate a clean, styled printable PDF window
+function exportHtmlToPrintablePdf(title, contentHtml) {
+  const printWindow = window.open('', '_blank')
+  if (!printWindow) {
+    window.print()
+    return
+  }
+  const dateStr = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+  printWindow.document.write(`<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>${title}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 36px; color: #242424; line-height: 1.6; }
+    h1 { font-size: 20px; border-bottom: 2px solid #DEDAD0; padding-bottom: 8px; margin-bottom: 8px; }
+    h2 { font-size: 15px; margin-top: 24px; color: #171717; border-bottom: 1px solid #EFECE2; padding-bottom: 4px; }
+    .meta { font-size: 12px; color: #6B7280; margin-bottom: 24px; }
+    .card { border: 1px solid #DEDAD0; border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; page-break-inside: avoid; }
+    .timestamp { display: inline-block; background: #EFECE2; border: 1px solid #DEDAD0; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-family: monospace; font-weight: 600; margin-bottom: 6px; }
+    .qa { background: #F7F4EB; border-left: 3px solid #708A4E; padding: 8px 12px; border-radius: 4px; margin-top: 8px; font-size: 12px; }
+    @media print {
+      body { padding: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <h1>${title}</h1>
+  <div class="meta">Exported from Personal AI Assistant • ${dateStr}</div>
+  ${contentHtml}
+  <script>
+    window.onload = function() {
+      setTimeout(function() { window.print(); }, 250);
+    };
+  </` + `script>
+</body>
+</html>`)
+  printWindow.document.close()
 }
 
 // Parse pasted transcript lines looking for actual timestamps e.g. "01:23", "12:45"
@@ -44,7 +80,7 @@ function parseTranscriptText(rawText) {
   lines.forEach((line) => {
     const match = line.match(timeRegex)
     if (match) {
-      const timestamp = match[0].replace(/[\[\]\(\)]/g, '')
+      const timestamp = match[0].replace(/[[\]()]/g, '')
       const content = line.replace(match[0], '').trim()
 
       if (currentTopic) {
@@ -122,9 +158,9 @@ function extractTopicsFromDocument(text, filename) {
 export default function StudyView({
   onTaskCreated,
   tasks = [],
-  currentUser = null,
+  _currentUser = null,
   showToast,
-  setActiveTab
+  _setActiveTab
 }) {
   const [activeTab, setActiveTabLocal] = useState('youtube') // 'youtube' | 'exam'
 
@@ -239,6 +275,62 @@ export default function StudyView({
     } catch {
       showToast('Failed to create task.')
     }
+  }
+
+  const handleExportYtNotesPdf = () => {
+    if (!extractedYtTopics || extractedYtTopics.length === 0) {
+      showToast('No notes available to export.')
+      return
+    }
+    const title = ytMeta?.noteTitle || 'YouTube Lecture Notes'
+    const content = extractedYtTopics.map(t => `
+      <div class="card">
+        <div class="timestamp">${t.timestamp || '00:00'}</div>
+        <h3 style="margin: 0 0 8px 0; font-size: 14px;">${t.title}</h3>
+        <p style="margin: 0; font-size: 13px; color: #4B5563;">${t.summary || ''}</p>
+        ${t.questions && t.questions.length > 0 ? `
+          <div class="qa">
+            <strong>Revision Question:</strong> ${t.questions[0].q}<br/>
+            <strong>Answer:</strong> ${t.questions[0].a}
+          </div>
+        ` : ''}
+      </div>
+    `).join('')
+    exportHtmlToPrintablePdf(title, content)
+    showToast('Print dialog opened. Select "Save as PDF" to download.')
+  }
+
+  const handleExportExamPlanPdf = () => {
+    if (!revisionPlan || revisionPlan.length === 0) {
+      showToast('No revision plan available to export.')
+      return
+    }
+    const title = `Targeted Revision Plan (Exam: ${examDate})`
+    const planHtml = `
+      <h2>Study Schedule</h2>
+      ${revisionPlan.map((s, idx) => `
+        <div class="card">
+          <div style="font-weight: bold; font-size: 13px;">Session ${idx + 1}: ${s.topic}</div>
+          <div style="font-size: 12px; color: #6B7280;">Scheduled: ${s.scheduledDate} (${s.sessionLength}) • Focus: ${s.focus}</div>
+        </div>
+      `).join('')}
+      ${examTopics.length > 0 ? `
+        <h2>Grounded Practice Questions</h2>
+        ${examTopics.map(topic => `
+          <div class="card">
+            <h3 style="margin: 0 0 6px 0; font-size: 13px;">${topic.topic}</h3>
+            ${topic.questions.map(q => `
+              <div class="qa">
+                <strong>Q:</strong> ${q.q}<br/>
+                <strong>A:</strong> ${q.a}
+              </div>
+            `).join('')}
+          </div>
+        `).join('')}
+      ` : ''}
+    `
+    exportHtmlToPrintablePdf(title, planHtml)
+    showToast('Print dialog opened. Select "Save as PDF" to download.')
   }
 
   // -------------------------------------------------------------
@@ -479,9 +571,19 @@ export default function StudyView({
                     </span>
                   )}
                 </div>
-                <span className="text-[#6B7280] font-mono">
-                  {extractedYtTopics.length} Sections
-                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={handleExportYtNotesPdf}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#DEDAD0] bg-[#FFFDF8] px-2.5 py-1 text-[11px] font-semibold text-[#242424] hover:bg-[#F7F4EB] transition-colors shadow-warm-sm cursor-pointer"
+                    title="Export notes and questions as PDF document"
+                  >
+                    <Download className="h-3 w-3 text-[#242424]" />
+                    <span>Download PDF</span>
+                  </button>
+                  <span className="text-[#6B7280] font-mono">
+                    {extractedYtTopics.length} Sections
+                  </span>
+                </div>
               </div>
 
               <div className="space-y-3">
@@ -627,14 +729,24 @@ export default function StudyView({
                   </p>
                 </div>
 
-                <button
-                  onClick={handleAddPlanToTasks}
-                  disabled={addingPlanToTasks}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#242424] px-4 py-2 text-xs font-semibold text-[#FFFDF8] hover:bg-[#383838] transition-colors cursor-pointer shadow-warm-sm disabled:opacity-50"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>{addingPlanToTasks ? 'Scheduling...' : 'Add Revision Sessions to Tasks & Calendar'}</span>
-                </button>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    onClick={handleExportExamPlanPdf}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#DEDAD0] bg-[#FFFDF8] px-3.5 py-2 text-xs font-semibold text-[#242424] hover:bg-[#F7F4EB] transition-colors cursor-pointer shadow-warm-sm"
+                    title="Export study plan and grounded questions as PDF"
+                  >
+                    <Download className="h-3.5 w-3.5 text-[#242424]" />
+                    <span>Export PDF</span>
+                  </button>
+                  <button
+                    onClick={handleAddPlanToTasks}
+                    disabled={addingPlanToTasks}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#242424] px-4 py-2 text-xs font-semibold text-[#FFFDF8] hover:bg-[#383838] transition-colors cursor-pointer shadow-warm-sm disabled:opacity-50"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>{addingPlanToTasks ? 'Scheduling...' : 'Add Revision Sessions to Tasks & Calendar'}</span>
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-2.5">

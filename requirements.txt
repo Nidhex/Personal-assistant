@@ -4,6 +4,7 @@ httpx
 pydantic
 python-dotenv
 cryptography>=42.0.0
+tzdata; sys_platform == 'win32'
 youtube-transcript-api==1.2.5
 # Optional for live Gemini model path:
 # google-genai

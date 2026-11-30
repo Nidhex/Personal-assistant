@@ -54,7 +54,7 @@ export default function LoginView({
           </div>
           <h1 className="text-xl font-semibold tracking-tight text-[#242424]">Personal Assistant</h1>
           <p className="text-xs text-[#6B7280]">
-            Sign in to access your supervised workspaces, read-only inbox, and schedule.
+            Sign in to access your supervised workspaces, inbox, and schedule.
           </p>
         </div>
 
@@ -78,7 +78,7 @@ export default function LoginView({
           <div className="space-y-1">
             <h2 className="text-sm font-semibold text-[#242424]">Google Authentication</h2>
             <p className="text-xs text-[#6B7280]">
-              Authenticate with your Google account to securely access your read-only Gmail inbox.
+              Authenticate with your Google account to securely access your inbox and stage approved drafts.
             </p>
           </div>
 
@@ -123,9 +123,13 @@ export default function LoginView({
                 <CheckCircle2 className="h-3.5 w-3.5 text-[#242424] shrink-0 mt-0.5" />
                 <span>Gmail read-only inspection (gmail.readonly)</span>
               </li>
+              <li className="flex items-start gap-2">
+                <CheckCircle2 className="h-3.5 w-3.5 text-[#242424] shrink-0 mt-0.5" />
+                <span>Gmail draft staging (gmail.compose) — human-approved drafts only</span>
+              </li>
               <li className="flex items-start gap-2 text-[#9CA3AF]">
                 <Lock className="h-3.5 w-3.5 text-[#9CA3AF] shrink-0 mt-0.5" />
-                <span>No send, delete, or compose permission requested</span>
+                <span>No send or delete permission — emails are never sent or deleted autonomously</span>
               </li>
             </ul>
           </div>

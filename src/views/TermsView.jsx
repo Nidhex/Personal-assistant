@@ -58,7 +58,7 @@ export default function TermsView({ onNavigate }) {
               <li><strong>Task Management:</strong> Creating, prioritizing, editing, and completing personal tasks.</li>
               <li><strong>Calendar Conflict Auditing:</strong> Organizing calendar events and auditing conflicting schedules.</li>
               <li><strong>Study Workspaces:</strong> Organizing study materials, revision plans, and structured notes derived from YouTube educational transcripts.</li>
-              <li><strong>Supervised Email Task Proposals:</strong> Inspecting incoming Gmail messages with read-only access to propose actionable task items.</li>
+              <li><strong>Supervised Email Task Proposals &amp; Drafts:</strong> Inspecting incoming Gmail messages and staging human-approved email drafts directly in your Gmail Drafts folder (emails are never sent autonomously).</li>
               <li><strong>Daily Briefing Digests:</strong> Summarizing pending priorities and inbox activity on demand or on a scheduled basis.</li>
             </ul>
           </div>
@@ -131,7 +131,7 @@ export default function TermsView({ onNavigate }) {
 
         {/* Footer */}
         <div className="text-center text-xs text-[#6B7280] pt-4 border-t border-[#DEDAD0]">
-          &copy; {new Date().getFullYear()} Personal AI Assistant. All rights reserved.
+          &copy; 2026 Personal AI Assistant. All rights reserved.
         </div>
       </div>
     </div>

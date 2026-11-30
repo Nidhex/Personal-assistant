@@ -68,18 +68,19 @@ export default function PrivacyView({ onNavigate }) {
           <div className="bg-[#FFFDF8] border border-[#DEDAD0] rounded-2xl p-6 shadow-warm-sm space-y-3">
             <div className="flex items-center gap-2.5 text-sm font-semibold text-[#242424]">
               <Mail className="h-4 w-4 text-[#854D0E]" />
-              <h2>2. Gmail Read-Only Access & Limited Use Disclosure</h2>
+              <h2>2. Gmail Access (Read-Only & Draft Staging) & Limited Use Disclosure</h2>
             </div>
             <p className="text-xs text-[#4B5563] leading-relaxed">
-              With your explicit authorization, the Application requests the read-only Gmail scope:
+              With your explicit authorization, the Application requests the following Gmail scopes:
             </p>
-            <div className="bg-[#F7F4EB] border border-[#DEDAD0] p-3 rounded-xl font-mono text-[11px] text-[#242424]">
-              https://www.googleapis.com/auth/gmail.readonly
+            <div className="bg-[#F7F4EB] border border-[#DEDAD0] p-3 rounded-xl font-mono text-[11px] text-[#242424] space-y-1">
+              <div>https://www.googleapis.com/auth/gmail.readonly</div>
+              <div>https://www.googleapis.com/auth/gmail.compose</div>
             </div>
             <div className="space-y-2 text-xs text-[#4B5563] leading-relaxed">
-              <p><strong>Purpose of Access:</strong> Gmail read-only access is used exclusively to fetch message subject lines, sender metadata, timestamps, and message snippets so you can review emails inside your personal dashboard and allow the Assistant to propose actionable task items.</p>
-              <p><strong>Scope Limitations:</strong> We do NOT request permissions to compose, send, modify, forward, archive, or delete your emails. The access is strictly read-only.</p>
-              <p><strong>Supervised Human-in-the-Loop Policy:</strong> The Assistant NEVER takes autonomous external actions or updates tasks without your explicit review and approval in the Approvals panel.</p>
+              <p><strong>Purpose of Access:</strong> Gmail read-only access (<code className="font-mono text-[11px]">gmail.readonly</code>) is used exclusively to fetch message subject lines, sender metadata, timestamps, and message snippets so you can review emails inside your personal dashboard and allow the Assistant to propose actionable task items. Draft composition access (<code className="font-mono text-[11px]">gmail.compose</code>) is used exclusively to stage proposed email replies in your Gmail Drafts folder upon your explicit sign-off in the Approvals workspace.</p>
+              <p><strong>Scope Limitations:</strong> We do NOT request permissions to autonomously send, modify, forward, archive, or delete your emails. The Application cannot send emails on your behalf; staged drafts remain in your Drafts folder for your final manual review and sending directly within Gmail.</p>
+              <p><strong>Supervised Human-in-the-Loop Policy:</strong> The Assistant NEVER takes autonomous external actions, updates tasks, or creates drafts without your explicit review and approval in the Approvals panel.</p>
               <p><strong>Compliance with Google Limited Use Policy:</strong> Personal AI Assistant&apos;s use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer" className="text-[#854D0E] underline font-medium">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
               <p>We do not use Google user data to serve advertisements, train generalized third-party machine learning models, or transfer data to data brokers.</p>
             </div>
@@ -150,7 +151,7 @@ export default function PrivacyView({ onNavigate }) {
 
         {/* Footer */}
         <div className="text-center text-xs text-[#6B7280] pt-4 border-t border-[#DEDAD0]">
-          &copy; {new Date().getFullYear()} Personal AI Assistant. All rights reserved.
+          &copy; 2026 Personal AI Assistant. All rights reserved.
         </div>
       </div>
     </div>
